@@ -1,384 +1,336 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Heart, Stars, Zap, Music, ArrowRight, X, Check } from 'lucide-react';
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>For You ❤️</title>
+    
+    <!-- 1. Tailwind CSS (Styling) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
 
-// --- Assets & Constants ---
-const COLORS = {
-  primary: '#ff4d6d',
-  secondary: '#ff8fa3',
-  bg: '#fff0f3',
-  text: '#590d22',
-  accent: '#c9184a'
-};
+    <!-- 3. Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;900&display=swap" rel="stylesheet">
 
-// --- Helper: Smooth Physics for the "No" Button ---
-const useSmoothAvoidance = (targetRef, parentRef, active) => {
-  const [position, setPosition] = useState({ x: 0, y: 0 });
-  const velocity = useRef({ x: 0, y: 0 });
-  const frameRef = useRef();
-
-  // Force jump function for clicks/taps
-  const jumpAway = useCallback(() => {
-    const angle = Math.random() * Math.PI * 2;
-    const force = 50; // Instant jump distance
-    velocity.current.x += Math.cos(angle) * force;
-    velocity.current.y += Math.sin(angle) * force;
-  }, []);
-
-  useEffect(() => {
-    // Reset position when entering the step
-    if (active) {
-        setPosition({ x: 0, y: 0 });
-        velocity.current = { x: 0, y: 0 };
-    }
-  }, [active]);
-
-  useEffect(() => {
-    if (!active || !targetRef.current) return;
-
-    const update = () => {
-      // Friction (lower = more slippery, higher = stops faster)
-      velocity.current.x *= 0.92;
-      velocity.current.y *= 0.92;
-
-      setPosition(prev => ({
-        x: prev.x + velocity.current.x,
-        y: prev.y + velocity.current.y
-      }));
-
-      // Boundary check - gentle push back if it goes too far
-      // We assume a rough safe area of +/- 150px from center
-      if (position.x > 150) velocity.current.x -= 2;
-      if (position.x < -150) velocity.current.x += 2;
-      if (position.y > 150) velocity.current.y -= 2;
-      if (position.y < -150) velocity.current.y += 2;
-
-      frameRef.current = requestAnimationFrame(update);
-    };
-
-    const handleMove = (e) => {
-      if (!targetRef.current) return;
-      
-      const target = targetRef.current.getBoundingClientRect();
-      const targetCenter = {
-        x: target.left + target.width / 2,
-        y: target.top + target.height / 2
-      };
-
-      // Handle both mouse and touch
-      let clientX, clientY;
-      if (e.touches) {
-        clientX = e.touches[0].clientX;
-        clientY = e.touches[0].clientY;
-      } else {
-        clientX = e.clientX;
-        clientY = e.clientY;
-      }
-
-      const dx = clientX - targetCenter.x;
-      const dy = clientY - targetCenter.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      
-      // Interaction radius
-      const threshold = 120; 
-
-      if (dist < threshold) {
-        const force = (threshold - dist) / threshold;
-        const angle = Math.atan2(dy, dx);
+    <!-- Custom Styles -->
+    <style>
+        body { font-family: 'Inter', sans-serif; overflow: hidden; background-color: #fff0f3; }
         
-        // Repulsion strength
-        const strength = 8;
-        
-        velocity.current.x -= Math.cos(angle) * strength * force;
-        velocity.current.y -= Math.sin(angle) * strength * force;
-      }
-    };
-
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('touchmove', handleMove);
-    frameRef.current = requestAnimationFrame(update);
-
-    return () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('touchmove', handleMove);
-      cancelAnimationFrame(frameRef.current);
-    };
-  }, [active, position.x, position.y]); // Add position to deps for boundary checks logic if needed, but here ref is enough
-
-  return { position, jumpAway };
-};
-
-// --- Component: Background Mesh Gradient ---
-const Background = () => (
-  <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none bg-[#fff0f3]">
-    <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-[#ff8fa3] rounded-full blur-[120px] opacity-40 animate-pulse-slow"></div>
-    <div className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-[#ff4d6d] rounded-full blur-[140px] opacity-30 animate-pulse-slower"></div>
-    <div className="absolute top-[40%] left-[40%] w-[40%] h-[40%] bg-[#ffccd5] rounded-full blur-[100px] opacity-50 animate-float"></div>
-  </div>
-);
-
-// --- Component: Confetti System ---
-const Confetti = ({ active }) => {
-  const canvasRef = useRef(null);
-
-  useEffect(() => {
-    if (!active) return;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-
-    const particles = [];
-    const colors = ['#ff4d6d', '#ff8fa3', '#c9184a', '#ffd700', '#ffffff'];
-
-    for (let i = 0; i < 150; i++) {
-      particles.push({
-        x: window.innerWidth / 2,
-        y: window.innerHeight / 2,
-        vx: (Math.random() - 0.5) * 20,
-        vy: (Math.random() - 0.5) * 20 - 5,
-        size: Math.random() * 8 + 4,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        rotation: Math.random() * 360,
-        rotationSpeed: (Math.random() - 0.5) * 10
-      });
-    }
-
-    let animationId;
-    const render = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      
-      particles.forEach((p, index) => {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.2; // Gravity
-        p.rotation += p.rotationSpeed;
-        p.vx *= 0.99; // Air resistance
-
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate((p.rotation * Math.PI) / 180);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
-        ctx.restore();
-
-        if (p.y > canvas.height) particles.splice(index, 1);
-      });
-
-      if (particles.length > 0) {
-        animationId = requestAnimationFrame(render);
-      }
-    };
-    render();
-
-    return () => cancelAnimationFrame(animationId);
-  }, [active]);
-
-  if (!active) return null;
-  return <canvas ref={canvasRef} className="fixed inset-0 z-50 pointer-events-none" />;
-};
-
-// --- Main App Component ---
-const App = () => {
-  const [step, setStep] = useState(0); // 0: Start, 1-N: Cards, 99: Success
-  const [hasStarted, setHasStarted] = useState(false);
-  const noBtnRef = useRef(null);
-  const containerRef = useRef(null);
-  
-  // FIX: Active condition must match the render step (6)
-  const { position: noBtnPos, jumpAway } = useSmoothAvoidance(noBtnRef, containerRef, step === 6);
-
-  const cards = [
-    {
-      title: "Hey there...",
-      text: "I have a little secret I've been meaning to tell you.",
-      icon: <Stars className="w-12 h-12 text-[#ff4d6d]" />
-    },
-    {
-      title: "It's about you",
-      text: "Every time you walk into a room, the vibe just gets... better.",
-      icon: <Zap className="w-12 h-12 text-[#ff4d6d]" />
-    },
-    {
-      title: "Serious Question",
-      text: "Are you tired?",
-      subtext: "Because you've been running through my mind all day.",
-      icon: <Heart className="w-12 h-12 text-[#ff4d6d]" />
-    },
-    {
-      title: "Ideally...",
-      text: "I wanted to ask this in a really cool way.",
-      icon: <Music className="w-12 h-12 text-[#ff4d6d]" />
-    },
-    {
-      title: "So here goes...",
-      text: "Ready?",
-      icon: <ArrowRight className="w-12 h-12 text-[#ff4d6d]" />
-    }
-  ];
-
-  const handleNext = () => {
-    if (step < cards.length) {
-      setStep(step + 1);
-    } else if (step === cards.length) {
-      setStep(step + 1); // Move to question
-    }
-  };
-
-  const handleStart = () => {
-    setHasStarted(true);
-    setStep(1);
-  };
-
-  const handleYes = () => {
-    setStep(99);
-  };
-
-  return (
-    <div className="relative min-h-screen font-sans text-[#590d22] overflow-hidden select-none" ref={containerRef}>
-      <style>{`
+        /* Animations */
         @keyframes float { 0% { transform: translateY(0px); } 50% { transform: translateY(-20px); } 100% { transform: translateY(0px); } }
         .animate-float { animation: float 6s ease-in-out infinite; }
-        .animate-pulse-slow { animation: pulse 8s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
-        .animate-pulse-slower { animation: pulse 12s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
         
-        .card-stack-enter { animation: stackEnter 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
-        @keyframes stackEnter { from { opacity: 0; transform: scale(0.8) translateY(100px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        @keyframes pulse-slow { 0%, 100% { opacity: 0.4; } 50% { opacity: 0.7; } }
+        .animate-pulse-slow { animation: pulse-slow 8s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
         
+        /* Glassmorphism */
         .glass-panel {
-          background: rgba(255, 255, 255, 0.6);
-          backdrop-filter: blur(20px);
-          -webkit-backdrop-filter: blur(20px);
-          border: 1px solid rgba(255, 255, 255, 0.8);
-          box-shadow: 0 8px 32px 0 rgba(255, 77, 109, 0.15);
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            box-shadow: 0 8px 32px 0 rgba(255, 77, 109, 0.15);
         }
-      `}</style>
 
-      <Background />
-      <Confetti active={step === 99} />
-
-      <main className="relative z-10 flex flex-col items-center justify-center min-h-screen p-6">
+        /* Transitions */
+        .hidden-section { display: none; opacity: 0; pointer-events: none; }
+        .visible-section { display: flex; opacity: 1; pointer-events: auto; animation: fadeIn 0.8s forwards; }
         
-        {/* Intro Screen */}
-        {!hasStarted && (
-          <div className="text-center space-y-8 animate-float cursor-pointer" onClick={handleStart}>
-            <div className="relative inline-block">
-              <div className="absolute inset-0 bg-[#ff4d6d] blur-xl opacity-20 rounded-full animate-pulse"></div>
-              <div className="bg-white p-6 rounded-full shadow-xl relative z-10 hover:scale-110 transition-transform duration-300">
-                <Heart className="w-12 h-12 text-[#ff4d6d] fill-[#ff4d6d]" />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <h1 className="text-4xl font-black tracking-tight text-[#800f2f]">For You</h1>
-              <p className="text-[#a4133c] font-medium opacity-60">Tap to open</p>
-            </div>
-          </div>
-        )}
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
 
-        {/* Story Cards */}
-        {hasStarted && step <= cards.length && (
-          <div 
-            className="w-full max-w-sm aspect-[3/4] relative perspective-1000 cursor-pointer group"
-            onClick={handleNext}
-          >
-            {cards.map((card, index) => {
-              if (index + 1 < step) return null; // Hide passed cards
-              const isCurrent = index + 1 === step;
-              const isNext = index + 1 === step + 1;
-              
-              return (
-                <div
-                  key={index}
-                  className={`absolute inset-0 glass-panel rounded-3xl p-8 flex flex-col items-center justify-center text-center transition-all duration-700 ease-out
-                    ${isCurrent ? 'opacity-100 scale-100 rotate-0 z-20' : ''}
-                    ${isNext ? 'opacity-40 scale-90 translate-y-4 -rotate-2 z-10' : ''}
-                    ${index + 1 > step + 1 ? 'opacity-0 scale-75 translate-y-8 z-0' : ''}
-                  `}
-                >
-                  <div className="mb-8 p-4 bg-[#fff0f3] rounded-2xl text-[#ff4d6d] shadow-inner">
-                    {card.icon}
-                  </div>
-                  <h2 className="text-3xl font-bold mb-4 text-[#800f2f]">{card.title}</h2>
-                  <p className="text-lg font-medium text-[#a4133c] leading-relaxed">
-                    {card.text}
-                  </p>
-                  {card.subtext && (
-                    <p className="mt-4 text-sm font-bold text-[#ff4d6d] uppercase tracking-wider">{card.subtext}</p>
-                  )}
-                  <div className="absolute bottom-8 text-xs font-bold text-[#ff8fa3] uppercase tracking-widest opacity-50">
-                    Tap to continue
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        /* Card Stack Styles */
+        .card {
+            transition: all 0.7s ease-out;
+            position: absolute;
+            inset: 0;
+            backface-visibility: hidden;
+        }
+    </style>
+</head>
+<body class="text-[#590d22] selection:bg-[#ff4d6d] selection:text-white">
 
-        {/* The Final Question */}
-        {step === 6 && ( // 5 cards + 1 next click = step 6
-          <div className="relative w-full max-w-md text-center space-y-8 card-stack-enter">
-             <div className="glass-panel p-10 rounded-3xl shadow-2xl border-2 border-white/50">
-                <div className="mb-6 inline-block">
-                    <Heart className="w-20 h-20 text-[#ff4d6d] fill-[#ff4d6d] animate-bounce" />
+    <!-- DYNAMIC BACKGROUND -->
+    <div class="fixed inset-0 z-0 overflow-hidden pointer-events-none">
+        <div class="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-[#ff8fa3] rounded-full blur-[120px] opacity-40 animate-pulse-slow"></div>
+        <div class="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-[#ff4d6d] rounded-full blur-[140px] opacity-30 animate-pulse-slow" style="animation-delay: 2s"></div>
+        <div class="absolute top-[40%] left-[40%] w-[40%] h-[40%] bg-[#ffccd5] rounded-full blur-[100px] opacity-50 animate-float"></div>
+    </div>
+
+    <!-- CONFETTI CANVAS -->
+    <canvas id="confetti" class="fixed inset-0 z-50 pointer-events-none"></canvas>
+
+    <!-- MAIN APP CONTAINER -->
+    <main class="relative z-10 flex flex-col items-center justify-center min-h-screen p-6 w-full">
+
+        <!-- 1. INTRO SCREEN -->
+        <div id="screen-intro" class="visible-section flex-col items-center space-y-8 animate-float cursor-pointer text-center" onclick="startExperience()">
+            <div class="relative inline-block">
+                <div class="absolute inset-0 bg-[#ff4d6d] blur-xl opacity-20 rounded-full animate-pulse"></div>
+                <div class="bg-white p-6 rounded-full shadow-xl relative z-10 hover:scale-110 transition-transform duration-300">
+                    <i data-lucide="heart" class="w-12 h-12 text-[#ff4d6d] fill-[#ff4d6d]"></i>
                 </div>
-                <h1 className="text-4xl md:text-5xl font-black text-[#800f2f] mb-8 leading-tight">
-                  Will you be my <br/>
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#ff4d6d] to-[#ff8fa3]">
-                    Valentine?
-                  </span>
+            </div>
+            <div class="space-y-2">
+                <h1 class="text-4xl font-black tracking-tight text-[#800f2f]">For You</h1>
+                <p class="text-[#a4133c] font-medium opacity-60">Tap to open</p>
+            </div>
+        </div>
+
+        <!-- 2. CARD STACK SCREEN -->
+        <div id="screen-cards" class="hidden-section w-full max-w-sm aspect-[3/4] relative perspective-1000">
+            <!-- Cards will be injected here by JS -->
+        </div>
+
+        <!-- 3. QUESTION SCREEN -->
+        <div id="screen-question" class="hidden-section flex-col items-center w-full max-w-md text-center">
+            <div class="glass-panel p-10 rounded-3xl shadow-2xl border-2 border-white/50 w-full">
+                <div class="mb-6 inline-block">
+                    <i data-lucide="heart" class="w-20 h-20 text-[#ff4d6d] fill-[#ff4d6d] animate-bounce"></i>
+                </div>
+                <h1 class="text-4xl md:text-5xl font-black text-[#800f2f] mb-8 leading-tight">
+                    Will you be my <br/>
+                    <span class="text-transparent bg-clip-text bg-gradient-to-r from-[#ff4d6d] to-[#ff8fa3]">
+                        Valentine?
+                    </span>
                 </h1>
 
-                <div className="flex flex-col sm:flex-row gap-4 justify-center items-center min-h-[80px]">
-                  <button 
-                    onClick={handleYes}
-                    className="w-full sm:w-auto px-8 py-4 bg-[#ff4d6d] hover:bg-[#c9184a] active:scale-95 text-white font-bold rounded-xl shadow-lg shadow-[#ff4d6d]/30 transition-all text-xl flex items-center justify-center gap-2 z-20"
-                  >
-                    <Check className="w-6 h-6" /> YES!
-                  </button>
-                  
-                  {/* The Elusive Button */}
-                  <div 
-                    ref={noBtnRef}
-                    style={{
-                      transform: `translate(${noBtnPos.x}px, ${noBtnPos.y}px)`,
-                      // REMOVED transition property here to prevent fighting with JS loop
-                    }}
-                    className="z-10"
-                    onMouseEnter={jumpAway} // Extra safety for mouse users
-                    onTouchStart={(e) => { e.preventDefault(); jumpAway(); }} // Safety for touch users
-                    onClick={(e) => { e.preventDefault(); jumpAway(); }} // Final fallback
-                  >
-                    <button 
-                      className="w-full sm:w-auto px-8 py-4 bg-white hover:bg-gray-50 text-[#a4133c] font-bold rounded-xl shadow-md border border-[#ffccd5] transition-colors text-xl flex items-center justify-center gap-2 whitespace-nowrap pointer-events-none"
-                    >
-                      <X className="w-6 h-6" /> No
+                <div class="flex flex-col sm:flex-row gap-4 justify-center items-center min-h-[80px] relative">
+                    <!-- Yes Button -->
+                    <button onclick="handleYes()" class="w-full sm:w-auto px-8 py-4 bg-[#ff4d6d] hover:bg-[#c9184a] active:scale-95 text-white font-bold rounded-xl shadow-lg shadow-[#ff4d6d]/30 transition-all text-xl flex items-center justify-center gap-2 z-20">
+                        <i data-lucide="check" class="w-6 h-6"></i> YES!
                     </button>
-                  </div>
+                    
+                    <!-- No Button (Physics) -->
+                    <div id="no-btn-container" class="absolute sm:relative z-10">
+                        <button id="no-btn" class="w-full sm:w-auto px-8 py-4 bg-white hover:bg-gray-50 text-[#a4133c] font-bold rounded-xl shadow-md border border-[#ffccd5] transition-colors text-xl flex items-center justify-center gap-2 whitespace-nowrap">
+                            <i data-lucide="x" class="w-6 h-6"></i> No
+                        </button>
+                    </div>
                 </div>
-             </div>
-          </div>
-        )}
+            </div>
+        </div>
 
-        {/* Success Screen */}
-        {step === 99 && (
-          <div className="text-center card-stack-enter z-50">
-             <div className="glass-panel p-12 rounded-[2rem] shadow-2xl max-w-sm mx-auto">
-               <div className="w-32 h-32 mx-auto bg-[#ff4d6d] rounded-full flex items-center justify-center mb-6 shadow-xl shadow-[#ff4d6d]/40 animate-pulse">
-                 <Heart className="w-16 h-16 text-white fill-white" />
-               </div>
-               <h1 className="text-4xl font-black text-[#800f2f] mb-4">WOOHOO!</h1>
-               <p className="text-xl text-[#a4133c] font-medium mb-8">
-                 It's a date! I'll pick you up. <br/> 
-                 Wear something cute (you always do).
-               </p>
-               <div className="inline-block px-6 py-3 bg-[#fff0f3] rounded-full text-[#ff4d6d] font-bold text-sm tracking-wide">
-                 SCREENSHOT THIS FOR PROOF
-               </div>
-             </div>
-          </div>
-        )}
-      </main>
-    </div>
-  );
-};
+        <!-- 4. SUCCESS SCREEN -->
+        <div id="screen-success" class="hidden-section flex-col items-center text-center z-50">
+            <div class="glass-panel p-12 rounded-[2rem] shadow-2xl max-w-sm mx-auto">
+                <div class="w-32 h-32 mx-auto bg-[#ff4d6d] rounded-full flex items-center justify-center mb-6 shadow-xl shadow-[#ff4d6d]/40 animate-pulse">
+                    <i data-lucide="heart" class="w-16 h-16 text-white fill-white"></i>
+                </div>
+                <h1 class="text-4xl font-black text-[#800f2f] mb-4">WOOHOO! 🎉</h1>
+                <p class="text-xl text-[#a4133c] font-medium mb-8">
+                    It's a date! I'll pick you up.<br/> 
+                    Wear something cute (you always do).
+                </p>
+                <div class="inline-block px-6 py-3 bg-[#fff0f3] rounded-full text-[#ff4d6d] font-bold text-sm tracking-wide">
+                    SCREENSHOT THIS
+                </div>
+            </div>
+        </div>
 
-export default App;
+    </main>
+
+    <!-- LOGIC -->
+    <script>
+        // --- DATA: EDIT YOUR CARDS HERE ---
+        const cardData = [
+            { title: "Hey there...", text: "I have a little secret I've been meaning to tell you.", icon: "stars" },
+            { title: "It's about you", text: "Every time you walk into a room, the vibe just gets... better.", icon: "zap" },
+            { title: "Serious Question", text: "Are you tired?", subtext: "Because you've been running through my mind all day.", icon: "heart" },
+            { title: "Ideally...", text: "I wanted to ask this in a really cool way.", icon: "music" },
+            { title: "So here goes...", text: "Ready?", icon: "arrow-right" }
+        ];
+
+        // --- STATE ---
+        let currentStep = 0;
+        let isPhysicsActive = false;
+
+        // --- INIT ---
+        lucide.createIcons();
+
+        function switchScreen(hideId, showId) {
+            const hideEl = document.getElementById(hideId);
+            const showEl = document.getElementById(showId);
+            
+            if(hideEl) {
+                hideEl.classList.remove('visible-section');
+                hideEl.classList.add('hidden-section');
+            }
+            if(showEl) {
+                showEl.classList.remove('hidden-section');
+                showEl.classList.add('visible-section'); // This triggers CSS animation
+                // Re-render icons for new content
+                setTimeout(() => lucide.createIcons(), 50);
+            }
+        }
+
+        // --- CARD STACK LOGIC ---
+        function startExperience() {
+            renderCards();
+            switchScreen('screen-intro', 'screen-cards');
+        }
+
+        function renderCards() {
+            const container = document.getElementById('screen-cards');
+            container.innerHTML = ''; // Clear
+
+            cardData.forEach((card, index) => {
+                const el = document.createElement('div');
+                el.className = `card glass-panel rounded-3xl p-8 flex flex-col items-center justify-center text-center cursor-pointer`;
+                el.style.zIndex = cardData.length - index;
+                el.onclick = () => nextCard(index);
+
+                // Initial Stack Style
+                if (index === 0) {
+                    el.classList.add('opacity-100', 'scale-100');
+                } else {
+                    el.classList.add('opacity-0', 'scale-90', 'translate-y-8');
+                }
+                
+                el.innerHTML = `
+                    <div class="mb-8 p-4 bg-[#fff0f3] rounded-2xl text-[#ff4d6d] shadow-inner">
+                        <i data-lucide="${card.icon}" class="w-12 h-12"></i>
+                    </div>
+                    <h2 class="text-3xl font-bold mb-4 text-[#800f2f]">${card.title}</h2>
+                    <p class="text-lg font-medium text-[#a4133c] leading-relaxed">${card.text}</p>
+                    ${card.subtext ? `<p class="mt-4 text-sm font-bold text-[#ff4d6d] uppercase tracking-wider">${card.subtext}</p>` : ''}
+                    <div class="absolute bottom-8 text-xs font-bold text-[#ff8fa3] uppercase tracking-widest opacity-50">Tap to continue</div>
+                `;
+                container.appendChild(el);
+            });
+            lucide.createIcons();
+        }
+
+        function nextCard(index) {
+            const cards = document.querySelectorAll('.card');
+            
+            // Animate current card out
+            const current = cards[index];
+            current.style.transform = 'translateX(-150%) rotate(-20deg)';
+            current.style.opacity = '0';
+
+            // Animate next card in
+            const next = cards[index + 1];
+            if (next) {
+                next.classList.remove('opacity-0', 'scale-90', 'translate-y-8');
+                next.classList.add('opacity-100', 'scale-100', 'translate-y-0');
+            } else {
+                // No more cards -> Go to Question
+                setTimeout(() => {
+                    switchScreen('screen-cards', 'screen-question');
+                    startPhysics();
+                }, 500);
+            }
+        }
+
+        // --- PHYSICS BUTTON LOGIC ---
+        function startPhysics() {
+            isPhysicsActive = true;
+            const btn = document.getElementById('no-btn-container');
+            const parent = btn.parentElement;
+            
+            let x = 0, y = 0;
+            let vx = 0, vy = 0;
+            
+            function update() {
+                if (!isPhysicsActive) return;
+
+                // Friction
+                vx *= 0.92;
+                vy *= 0.92;
+                
+                x += vx;
+                y += vy;
+
+                // Boundaries
+                if (x > 150) vx -= 2;
+                if (x < -150) vx += 2;
+                if (y > 150) vy -= 2;
+                if (y < -150) vy += 2;
+
+                btn.style.transform = `translate(${x}px, ${y}px)`;
+                requestAnimationFrame(update);
+            }
+            update();
+
+            const handleMove = (clientX, clientY) => {
+                if (!isPhysicsActive) return;
+                
+                const rect = btn.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                
+                const dx = clientX - centerX;
+                const dy = clientY - centerY;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                
+                if (dist < 150) {
+                    const force = (150 - dist) / 150;
+                    const angle = Math.atan2(dy, dx);
+                    const strength = 10;
+                    
+                    vx -= Math.cos(angle) * strength * force;
+                    vy -= Math.sin(angle) * strength * force;
+                }
+            };
+
+            window.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY));
+            window.addEventListener('touchmove', (e) => {
+                e.preventDefault(); // Prevent scroll while playing
+                handleMove(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: false });
+        }
+
+        function handleYes() {
+            isPhysicsActive = false;
+            switchScreen('screen-question', 'screen-success');
+            startConfetti();
+        }
+
+        // --- CONFETTI LOGIC ---
+        function startConfetti() {
+            const canvas = document.getElementById('confetti');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const particles = [];
+            const colors = ['#ff4d6d', '#ff8fa3', '#c9184a', '#ffd700', '#ffffff'];
+
+            for (let i = 0; i < 200; i++) {
+                particles.push({
+                    x: window.innerWidth / 2,
+                    y: window.innerHeight / 2,
+                    vx: (Math.random() - 0.5) * 20,
+                    vy: (Math.random() - 0.5) * 20 - 10,
+                    size: Math.random() * 8 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    life: 1
+                });
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                particles.forEach((p, i) => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.5; // Gravity
+                    p.vx *= 0.95;
+                    p.life -= 0.005;
+
+                    ctx.fillStyle = p.color;
+                    ctx.globalAlpha = p.life;
+                    ctx.fillRect(p.x, p.y, p.size, p.size);
+                    
+                    if (p.life <= 0) particles.splice(i, 1);
+                });
+
+                if (particles.length > 0) requestAnimationFrame(animate);
+            }
+            animate();
+        }
+    </script>
+</body>
+</html>
